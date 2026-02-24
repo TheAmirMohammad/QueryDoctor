@@ -1,0 +1,57 @@
+# QueryDoctor report (scan {{ scan_id }})
+
+> QueryDoctor never executes changes against the target database; it only proposes.
+> Verification ran on a sampled copy of the data. Plans and timings change with data size, so a verified
+> result is a hint, not proof. Only schema and plan outlines were sent to the model, never row data.
+
+## Ranked queries
+
+| # | id | calls | total ms | mean ms | seen in scans | outcome |
+|---|----|------:|---------:|--------:|--------------:|---------|
+{% for q in queries -%}
+| {{ q.rank }} | `{{ q.fingerprint }}` | {{ q.calls }} | {{ "%.1f"|format(q.total_ms) }} | {{ "%.3f"|format(q.mean_ms) }} | {{ q.seen_in_scans }} | {{ outcomes[q.fingerprint] }} |
+{% endfor %}
+
+## Verified improvements
+{% for q, p in verified %}
+### `{{ q.fingerprint }}` ({{ p.proposal.change_type }}): {{ p.proposal.problem }}
+
+```sql
+{{ q.query }}
+```
+Before {{ "%.2f"|format(p.verdict.before_ms) }} ms, after {{ "%.2f"|format(p.verdict.after_ms) }} ms ({{ p.verdict.speedup }}x).
+Plan before: {{ p.verdict.before_plan|join(" > ") }}
+Plan after: {{ p.verdict.after_plan|join(" > ") }}
+
+Apply (concurrent form, no write lock):
+```sql
+{% for s in p.proposal.statements %}{{ s }};
+{% endfor %}```
+{% if p.proposal.rewritten_sql %}Rewrite the query as:
+```sql
+{{ p.proposal.rewritten_sql }}
+```
+{% endif %}Rollback:
+```sql
+{% for s in p.proposal.rollback %}{{ s }};
+{% endfor %}```
+Trade-off: {{ p.proposal.risk }}{% for n, b in p.verdict.new_index_bytes.items() %} Index `{{ n }}` is {{ b // 1024 }} KiB on the sample.{% endfor %}
+
+
+{% else %}
+None.
+{% endfor %}
+
+## Rejected proposals
+{% for q, p in rejected %}
+- `{{ q.fingerprint }}` {{ p.proposal.statements|join("; ") or p.proposal.rewritten_sql or p.proposal.problem }}: **{{ (p.verdict.reasons|join("; ")) if p.verdict else p.proposal.verdict_reason }}**
+{% else %}
+None.
+{% endfor %}
+
+## Advisories (not verifiable in the sandbox)
+{% for q, p in advisory %}
+- `{{ q.fingerprint }}`: {{ p.proposal.problem }} {{ p.proposal.expected_effect }} {{ p.proposal.risk }}
+{% else %}
+None.
+{% endfor %}
