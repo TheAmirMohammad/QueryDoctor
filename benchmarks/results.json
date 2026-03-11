@@ -1,0 +1,85 @@
+{
+  "machine": "arm64 Darwin Python 3.14.5, Postgres 17 in Docker",
+  "target_rows": {
+    "customers": 20000,
+    "products": 2000,
+    "orders": 200000,
+    "order_items": 600000,
+    "audit_log": 200000
+  },
+  "repeats": 3,
+  "outcomes_correct": "8/8",
+  "verified_median_speedup": 307.12,
+  "verify_latency_s": {
+    "median": 0.5266174374846742,
+    "max": 0.7118707500048913
+  },
+  "scan_s_median": 0.008838999987347052,
+  "analyze_s_median": 0.02251127151248511,
+  "per_query": {
+    "missing_index": {
+      "expected": "verified",
+      "got": "verified",
+      "before_ms": 3.322,
+      "after_ms": 0.006,
+      "speedup": 553.67,
+      "index_kib": 936
+    },
+    "function_on_column": {
+      "expected": "verified",
+      "got": "verified",
+      "before_ms": 2.457,
+      "after_ms": 0.008,
+      "speedup": 307.12,
+      "index_kib": 416
+    },
+    "date_function": {
+      "expected": "verified",
+      "got": "verified",
+      "before_ms": 9.046,
+      "after_ms": 0.049,
+      "speedup": 184.61,
+      "index_kib": 2208
+    },
+    "unnecessary_sort": {
+      "expected": "verified",
+      "got": "verified",
+      "before_ms": 6.013,
+      "after_ms": 0.02,
+      "speedup": 300.65,
+      "index_kib": 3768
+    },
+    "write_heavy_table": {
+      "expected": "verified",
+      "got": "verified",
+      "before_ms": 3.272,
+      "after_ms": 0.006,
+      "speedup": 545.33,
+      "index_kib": 936
+    },
+    "useless_index": {
+      "expected": "rejected",
+      "got": "rejected",
+      "before_ms": 10.511,
+      "after_ms": 10.408,
+      "speedup": 1.01,
+      "index_kib": 704
+    },
+    "n_plus_one": {
+      "expected": "advisory",
+      "got": "advisory",
+      "before_ms": null,
+      "after_ms": null,
+      "speedup": null,
+      "index_kib": null
+    },
+    "healthy_pk_lookup": {
+      "expected": "none",
+      "got": "none",
+      "before_ms": null,
+      "after_ms": null,
+      "speedup": null,
+      "index_kib": null
+    }
+  }
+}
