@@ -1,0 +1,57 @@
+services:
+  target:
+    image: postgres:17
+    container_name: querydoctor-target
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all"]
+    environment: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: shop }
+    ports: ["5433:5432"]
+    volumes: ["./deploy/postgres/init-target.sql:/docker-entrypoint-initdb.d/10-init.sql:ro"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d shop"], interval: 3s, timeout: 3s, retries: 20 }
+
+  sandbox:
+    image: postgres:17
+    container_name: querydoctor-sandbox
+    environment: { POSTGRES_PASSWORD: postgres }
+    ports: ["5434:5432"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 3s, timeout: 3s, retries: 20 }
+
+  seed:
+    build: .
+    command: ["python", "scripts/seed.py", "--target-admin-dsn", "postgresql://postgres:postgres@target:5432/shop",
+              "--sandbox-admin-dsn", "postgresql://postgres:postgres@sandbox:5432/postgres",
+              "--examples-out", "/data/examples.sql"]
+    volumes: ["qd-data:/data"]
+    depends_on: { target: { condition: service_healthy }, sandbox: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    build: .
+    container_name: querydoctor-api
+    env_file: [.env.example]
+    environment:
+      TARGET_DSN: postgresql://querydoctor_ro:readonly@target:5432/shop
+      SANDBOX_ADMIN_DSN: postgresql://postgres:postgres@sandbox:5432/postgres
+      HISTORY_PATH: /data/history.db
+      EXAMPLES_PATH: /data/examples.sql
+    ports: ["8000:8000"]
+    volumes: ["qd-data:/data"]
+    depends_on: { seed: { condition: service_completed_successfully } }
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"],
+                   interval: 5s, timeout: 3s, retries: 10 }
+
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    ports: ["9090:9090"]
+    volumes: ["./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    ports: ["3000:3000"]
+    environment: { GF_SECURITY_ADMIN_PASSWORD: admin, GF_USERS_ALLOW_SIGN_UP: "false" }
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus]
+
+volumes:
+  qd-data:

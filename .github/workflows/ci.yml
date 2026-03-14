@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  test:
+    name: Lint, typecheck, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - run: uv sync --all-groups
+      - run: uv run ruff check .
+      - run: uv run mypy
+      # Compose services cannot pass server args in Actions, so start both Postgres servers with docker run.
+      - name: Start target and sandbox Postgres
+        run: |
+          docker run -d --name target -p 5433:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=shop postgres:17 \
+            -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all
+          docker run -d --name sandbox -p 5434:5432 -e POSTGRES_PASSWORD=postgres postgres:17
+          for p in 5433 5434; do
+            until docker run --rm --network host postgres:17 pg_isready -h 127.0.0.1 -p $p -U postgres; do sleep 2; done
+          done
+          docker exec target psql -U postgres -d shop -f /dev/stdin < deploy/postgres/init-target.sql
+      - name: Tests (unit + integration against real Postgres)
+        run: uv run pytest --cov=querydoctor --cov-report=term-missing
+      - name: Benchmark smoke run
+        run: |
+          uv run python scripts/seed.py --target-admin-dsn postgresql://postgres:postgres@localhost:5433/shop \
+            --sandbox-admin-dsn postgresql://postgres:postgres@localhost:5434/postgres --scale 0.2 --sample-scale 0.1
+          uv run python benchmarks/run_bench.py --repeats 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: benchmarks/RESULTS.md
